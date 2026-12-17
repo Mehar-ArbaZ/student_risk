@@ -99,9 +99,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 from sklearn.model_selection import train_test_split
-from sklearn.compose import ColumnTransformer
-from sklearn.pipeline import Pipeline
-from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.linear_model import LogisticRegression
@@ -143,49 +140,37 @@ code("""features = [
 X = data[features]
 y = data["pass_fail"]
 
-# Median imputation is appropriate for numeric features with skew/outliers.
-numeric_preprocessor = Pipeline([
-    ("imputer", SimpleImputer(strategy="median")),
-])
-
-tree_preprocessor = numeric_preprocessor
-logistic_preprocessor = Pipeline([
-    ("imputer", SimpleImputer(strategy="median")),
-    ("scaler", StandardScaler()),
-])
-
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.25, random_state=RANDOM_STATE, stratify=y
 )
+
+# Fill missing values using medians calculated from training data only.
+training_medians = X_train.median()
+X_train = X_train.fillna(training_medians)
+X_test = X_test.fillna(training_medians)
+
 print("Training rows:", len(X_train), "Test rows:", len(X_test))
 """)
 
 markdown("""## 3. Model implementation
 
-Preprocessing is placed inside pipelines so it is fitted only on training data. Logistic regression is scaled because
-regularized linear optimization is sensitive to feature units. The decision tree does not require scaling.
+Logistic regression is scaled because its optimization is sensitive to feature units. Scaling values are learned from
+training data and then applied to test data. The decision tree does not require scaling.
 """)
 
-code("""tree_model = Pipeline([
-    ("preprocessing", tree_preprocessor),
-    ("classifier", DecisionTreeClassifier(
-        max_depth=5, random_state=RANDOM_STATE
-    )),
-])
-
-logistic_model = Pipeline([
-    ("preprocessing", logistic_preprocessor),
-    ("classifier", LogisticRegression(
-        max_iter=1000, random_state=RANDOM_STATE
-    )),
-])
-
+code("""tree_model = DecisionTreeClassifier(max_depth=5, random_state=RANDOM_STATE)
 tree_model.fit(X_train, y_train)
-logistic_model.fit(X_train, y_train)
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+logistic_model = LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)
+logistic_model.fit(X_train_scaled, y_train)
 
 predictions = {
     "Decision Tree": tree_model.predict(X_test),
-    "Logistic Regression": logistic_model.predict(X_test),
+    "Logistic Regression": logistic_model.predict(X_test_scaled),
 }
 """)
 
